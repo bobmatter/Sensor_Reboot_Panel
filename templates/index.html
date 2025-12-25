@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="utf-8">
+    <title>Sensor Reboot Panel</title>
+    <style>
+        :root {
+            font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+            color: #000;
+            background-color: #f5f5f5;
+        }
+        * { box-sizing: border-box; }
+
+        body {
+            margin: 0;
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: flex-start;
+            padding: 40px 16px;
+        }
+
+        .shell {
+            background: #fff;
+            border: 1px solid #000;
+            border-radius: 18px;
+            padding: 24px 28px 28px;
+            max-width: 1000px;
+            width: 100%;
+            box-shadow: 0 8px 24px rgba(0,0,0,0.08);
+        }
+
+        .header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 24px;
+        }
+
+        .title-block h1 {
+            margin: 0;
+            font-size: 22px;
+            letter-spacing: 0.12em;
+            text-transform: uppercase;
+        }
+
+        .logo-placeholder {
+            width: 96px;
+            height: 40px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .logo-placeholder img {
+            max-height: 38px;
+            max-width: 100%;
+            object-fit: contain;
+        }
+
+        .top-links {
+            font-size: 11px;
+            margin-bottom: 12px;
+        }
+        .top-links a {
+            margin-right: 12px;
+            text-decoration: none;
+            color: #000;
+            border-bottom: 1px solid transparent;
+        }
+        .top-links a:hover {
+            border-bottom-color: #000;
+        }
+
+        .grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+            gap: 16px;
+        }
+
+        .card {
+            border: 1px solid #000;
+            border-radius: 14px;
+            padding: 16px;
+            background: #fafafa;
+        }
+
+        .card-title {
+            font-size: 14px;
+            letter-spacing: 0.08em;
+            text-transform: uppercase;
+            margin-bottom: 12px;
+        }
+
+        .btn {
+            border-radius: 999px;
+            border: 1px solid #000;
+            background: #000;
+            color: #fff;
+            padding: 8px 16px;
+            cursor: pointer;
+            font-size: 11px;
+            letter-spacing: 0.12em;
+            text-transform: uppercase;
+            min-width: 110px;
+        }
+        .btn[disabled] {
+            opacity: 0.4;
+            cursor: default;
+        }
+
+        .status {
+            font-size: 11px;
+            min-height: 1em;
+            margin-top: 6px;
+        }
+        .status.progress { font-style: italic; }
+        .status.ok { font-weight: 600; }
+        .status.error { color: #b00020; }
+
+        @media (max-width: 600px) {
+            body { padding: 16px; }
+            .shell { border-radius: 12px; padding: 16px; }
+        }
+    </style>
+</head>
+<body>
+<div class="shell">
+    <header class="header">
+        <div class="title-block">
+            <h1>Sensor Reboot Panel</h1>
+        </div>
+        <div class="logo-placeholder">
+            <img src="{{ url_for('static', filename='logo.png') }}" alt="Logo">
+        </div>
+    </header>
+
+    <div class="top-links">
+        <a href="{{ url_for('manage_users') }}">Admin panel</a>
+        <a href="{{ url_for('logout') }}">Logout</a>
+    </div>
+
+    <section class="grid">
+        {% for sensor in sensors %}
+        <article class="card" data-id="{{ sensor.id }}">
+            <div class="card-title">{{ sensor.name }}</div>
+            <button class="btn reboot-btn">Reboot</button>
+            <div class="status" id="status-{{ sensor.id }}"></div>
+        </article>
+        {% endfor %}
+    </section>
+</div>
+
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+    document.querySelectorAll(".card").forEach(card => {
+        const id = card.getAttribute("data-id");
+        const btn = card.querySelector(".reboot-btn");
+        const status = document.getElementById("status-" + id);
+
+        btn.addEventListener("click", async () => {
+            // Confirmation prompt
+            const confirmReboot = window.confirm("Are you sure you want to reboot this sensor?");
+            if (!confirmReboot) {
+                return;
+            }
+
+            btn.disabled = true;
+            status.className = "status progress";
+            status.innerText = "Reboot in progress";
+
+            try {
+                const res = await fetch("/reboot/" + id, { method: "POST" });
+                const data = await res.json();
+
+                if (res.ok && data.status === "ok") {
+                    status.className = "status ok";
+                    status.innerText = "Reboot completed";
+                } else {
+                    status.className = "status error";
+                    status.innerText = "Failed: " + (data.details || "unknown error");
+                }
+            } catch (e) {
+                status.className = "status error";
+                status.innerText = "Request failed";
+            } finally {
+                setTimeout(() => { btn.disabled = false; }, 5000);
+            }
+        });
+    });
+});
+</script>
+<script>
+let inactivityTimer;
+
+function resetInactivityTimer() {
+    clearTimeout(inactivityTimer);
+    inactivityTimer = setTimeout(() => {
+        window.location.href = "/logout";
+    }, 5 * 60 * 1000); // 15 minutes
+}
+
+// Reset timer on user activity
+document.addEventListener("mousemove", resetInactivityTimer);
+document.addEventListener("keydown", resetInactivityTimer);
+document.addEventListener("click", resetInactivityTimer);
+document.addEventListener("scroll", resetInactivityTimer);
+
+// Start timer when page loads
+resetInactivityTimer();
+</script>
+</body>
+</html>
